@@ -1,0 +1,268 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "Profil utilisateur TanaShift",
+      "description": "Compte administrateur ou assistant virtuel avec paramètres de shift et objectifs horaires.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 200 },
+        "role": { "type": "string", "enum": ["admin", "va"] },
+        "active": { "type": "boolean" },
+        "shiftType": { "type": "string", "enum": ["jour", "nuit"] },
+        "plannedStart": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+        "plannedDurationMinutes": { "type": "integer" },
+        "allowedPauseMinutes": { "type": "integer" },
+        "allowedLunchMinutes": { "type": "integer" },
+        "hourlyTargetAccounts": { "type": "integer" },
+        "hourlyTargetPosts": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "lastLoginAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "name",
+        "email",
+        "role",
+        "active",
+        "shiftType",
+        "plannedStart",
+        "plannedDurationMinutes",
+        "allowedPauseMinutes",
+        "allowedLunchMinutes",
+        "hourlyTargetAccounts",
+        "hourlyTargetPosts",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ShiftSession": {
+      "title": "Session de shift",
+      "description": "Session de travail rattachée à sa date de début dans Indian/Antananarivo.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "shiftDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "shiftType": { "type": "string", "enum": ["jour", "nuit"] },
+        "plannedStart": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+        "plannedDurationMinutes": { "type": "integer" },
+        "allowedPauseMinutes": { "type": "integer" },
+        "allowedLunchMinutes": { "type": "integer" },
+        "status": { "type": "string", "enum": ["working", "on_pause", "on_lunch", "ended"] },
+        "startAt": { "type": "string", "format": "date-time" },
+        "endAt": { "type": "string", "format": "date-time" },
+        "activeBreakId": { "type": "string", "maxLength": 128 },
+        "correctionsCount": { "type": "integer" },
+        "feedback": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "userId",
+        "userName",
+        "shiftDate",
+        "shiftType",
+        "plannedStart",
+        "plannedDurationMinutes",
+        "allowedPauseMinutes",
+        "allowedLunchMinutes",
+        "status",
+        "startAt",
+        "endAt",
+        "activeBreakId",
+        "correctionsCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BreakInterval": {
+      "title": "Intervalle de pause ou déjeuner",
+      "description": "Sous-collection de pauses rattachées à une session.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["pause", "dejeuner"] },
+        "startAt": { "type": "string", "format": "date-time" },
+        "endAt": { "type": "string", "format": "date-time" },
+        "allowedMinutes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "sessionId",
+        "userId",
+        "type",
+        "startAt",
+        "endAt",
+        "allowedMinutes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SessionCorrection": {
+      "title": "Correction administrative de session",
+      "description": "Trace immuable d'une correction effectuée par un administrateur.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 500 },
+        "changes": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "correctedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "sessionId", "adminId", "adminName", "reason", "changes", "correctedAt"]
+    },
+    "CreatedAccount": {
+      "title": "Compte créé",
+      "description": "Compte produit créé par un VA pendant un shift (jamais de mot de passe).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shiftDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "username": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "normalizedUsername": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "platform": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "sessionId",
+        "shiftDate",
+        "userId",
+        "userName",
+        "username",
+        "normalizedUsername",
+        "platform",
+        "createdAt"
+      ]
+    },
+    "UsernameIndexEntry": {
+      "title": "Index anonyme de username",
+      "description": "Index de détection des doublons sans exposer d'email ni de nom d'un autre VA.",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "normalizedUsername": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "platform": { "type": "string", "maxLength": 80 },
+        "shiftDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "firstOwnerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "count": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "username",
+        "normalizedUsername",
+        "platform",
+        "shiftDate",
+        "firstOwnerUid",
+        "count",
+        "updatedAt"
+      ]
+    },
+    "PostEntry": {
+      "title": "Entrée de posts",
+      "description": "Lot de posts publiés par un VA pendant un shift.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shiftDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "count": { "type": "integer" },
+        "accountUsername": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "platform": { "type": "string", "maxLength": 80 },
+        "link": { "type": "string", "maxLength": 500, "pattern": "^(|https?://.+)$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "sessionId",
+        "shiftDate",
+        "userId",
+        "userName",
+        "count",
+        "accountUsername",
+        "platform",
+        "link",
+        "createdAt"
+      ]
+    },
+    "AuditLogEntry": {
+      "title": "Entrée de journal d'audit",
+      "description": "Trace administrative immuable.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorRole": { "type": "string", "enum": ["admin", "va"] },
+        "action": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "targetType": { "type": "string", "enum": ["user", "session", "production", "system"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetLabel": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "reason": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "actorId",
+        "actorName",
+        "actorRole",
+        "action",
+        "targetType",
+        "targetId",
+        "targetLabel",
+        "reason",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profils utilisateurs et rôles (PII restreinte au propriétaire ou à l'admin)."
+    },
+    "/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ShiftSession" },
+      "description": "Sessions de pointage jour/nuit rattachées à leur date de début."
+    },
+    "/sessions/{sessionId}/breaks/{breakId}": {
+      "schema": { "$ref": "#/entities/BreakInterval" },
+      "description": "Intervalles de pause et déjeuner rattachés à une session."
+    },
+    "/sessions/{sessionId}/corrections/{correctionId}": {
+      "schema": { "$ref": "#/entities/SessionCorrection" },
+      "description": "Historique immuable des corrections admin sur une session."
+    },
+    "/createdAccounts/{accountId}": {
+      "schema": { "$ref": "#/entities/CreatedAccount" },
+      "description": "Comptes créés pendant les sessions (aucun mot de passe)."
+    },
+    "/usernameIndex/{hashId}": {
+      "schema": { "$ref": "#/entities/UsernameIndexEntry" },
+      "description": "Index anonymisé pour signaler les usernames en double sans fuite PII."
+    },
+    "/postEntries/{postId}": {
+      "schema": { "$ref": "#/entities/PostEntry" },
+      "description": "Posts déclarés pendant les sessions."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Journal d'audit immuable réservé à l'administration."
+    }
+  }
+}

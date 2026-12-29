@@ -1,0 +1,6 @@
+{
+  "name": "TanaShift",
+  "description": "Application de suivi de production en temps réel pour équipe d'assistants virtuels à Antananarivo (shifts jour et nuit).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

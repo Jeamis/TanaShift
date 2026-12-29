@@ -1,0 +1,560 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global hardened helpers ----------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && (
+          request.auth.uid == 'AcUdp3rihpb59PtmlAwMAH60WcW2'
+          || (request.auth.token.email_verified == true && request.auth.token.email == 'mjeamis@gmail.com')
+        );
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function sessionDocPath(sessionId) {
+      return /databases/$(database)/documents/sessions/$(sessionId);
+    }
+
+    function isActiveUser() {
+      return isSignedIn()
+        && exists(userDocPath(request.auth.uid))
+        && get(userDocPath(request.auth.uid)).data.active == true;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (
+          isSignedIn()
+          && exists(userDocPath(request.auth.uid))
+          && get(userDocPath(request.auth.uid)).data.role == 'admin'
+          && get(userDocPath(request.auth.uid)).data.active == true
+        );
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidHHMM(val) {
+      return val is string && val.size() == 5 && val.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+    }
+
+    function isValidDateKey(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidOptionalUrl(val) {
+      return val is string && val.size() <= 500 && val.matches('^(|https?://.+)$');
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidUser(data, targetUid) {
+      return data.keys().hasAll([
+          'id', 'name', 'email', 'role', 'active', 'shiftType', 'plannedStart',
+          'plannedDurationMinutes', 'allowedPauseMinutes', 'allowedLunchMinutes',
+          'hourlyTargetAccounts', 'hourlyTargetPosts', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'email', 'role', 'active', 'shiftType', 'plannedStart',
+          'plannedDurationMinutes', 'allowedPauseMinutes', 'allowedLunchMinutes',
+          'hourlyTargetAccounts', 'hourlyTargetPosts', 'createdAt', 'updatedAt', 'lastLoginAt'
+        ])
+        && isValidId(data.id)
+        && data.id == targetUid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.role in ['admin', 'va']
+        && data.active is bool
+        && data.shiftType in ['jour', 'nuit']
+        && isValidHHMM(data.plannedStart)
+        && data.plannedDurationMinutes is int && data.plannedDurationMinutes >= 60 && data.plannedDurationMinutes <= 960
+        && data.allowedPauseMinutes is int && data.allowedPauseMinutes >= 0 && data.allowedPauseMinutes <= 180
+        && data.allowedLunchMinutes is int && data.allowedLunchMinutes >= 0 && data.allowedLunchMinutes <= 180
+        && data.hourlyTargetAccounts is int && data.hourlyTargetAccounts >= 0 && data.hourlyTargetAccounts <= 500
+        && data.hourlyTargetPosts is int && data.hourlyTargetPosts >= 0 && data.hourlyTargetPosts <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('lastLoginAt' in data) || data.lastLoginAt == null || data.lastLoginAt is timestamp);
+    }
+
+    function isValidFeedback(fb) {
+      return fb is map
+        && fb.keys().hasAll(['summary', 'difficulties', 'comment', 'submittedAt'])
+        && fb.keys().hasOnly(['summary', 'difficulties', 'comment', 'submittedAt'])
+        && fb.summary is string && fb.summary.size() >= 3 && fb.summary.size() <= 2000
+        && fb.difficulties is string && fb.difficulties.size() >= 2 && fb.difficulties.size() <= 2000
+        && fb.comment is string && fb.comment.size() <= 2000
+        && fb.submittedAt is timestamp;
+    }
+
+    function isValidSession(data, sessionId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'userName', 'shiftDate', 'shiftType', 'plannedStart',
+          'plannedDurationMinutes', 'allowedPauseMinutes', 'allowedLunchMinutes',
+          'status', 'startAt', 'endAt', 'activeBreakId', 'correctionsCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'userName', 'shiftDate', 'shiftType', 'plannedStart',
+          'plannedDurationMinutes', 'allowedPauseMinutes', 'allowedLunchMinutes',
+          'status', 'startAt', 'endAt', 'activeBreakId', 'correctionsCount',
+          'feedback', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == sessionId
+        && isValidId(data.userId)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120
+        && isValidDateKey(data.shiftDate)
+        && data.shiftType in ['jour', 'nuit']
+        && isValidHHMM(data.plannedStart)
+        && data.plannedDurationMinutes is int && data.plannedDurationMinutes >= 60 && data.plannedDurationMinutes <= 960
+        && data.allowedPauseMinutes is int && data.allowedPauseMinutes >= 0 && data.allowedPauseMinutes <= 180
+        && data.allowedLunchMinutes is int && data.allowedLunchMinutes >= 0 && data.allowedLunchMinutes <= 180
+        && data.status in ['working', 'on_pause', 'on_lunch', 'ended']
+        && data.startAt is timestamp
+        && (data.endAt == null || data.endAt is timestamp)
+        && (data.activeBreakId == null || isValidId(data.activeBreakId))
+        && data.correctionsCount is int && data.correctionsCount >= 0 && data.correctionsCount <= 500
+        && (!('feedback' in data) || data.feedback == null || isValidFeedback(data.feedback))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBreak(data, sessionId, breakId) {
+      return data.keys().hasAll([
+          'id', 'sessionId', 'userId', 'type', 'startAt', 'endAt',
+          'allowedMinutes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'sessionId', 'userId', 'type', 'startAt', 'endAt',
+          'allowedMinutes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == breakId
+        && isValidId(data.sessionId)
+        && data.sessionId == sessionId
+        && isValidId(data.userId)
+        && data.type in ['pause', 'dejeuner']
+        && data.startAt is timestamp
+        && (data.endAt == null || data.endAt is timestamp)
+        && data.allowedMinutes is int && data.allowedMinutes >= 0 && data.allowedMinutes <= 180
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCorrection(data, sessionId, correctionId) {
+      return data.keys().hasAll([
+          'id', 'sessionId', 'adminId', 'adminName', 'reason', 'changes', 'correctedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'sessionId', 'adminId', 'adminName', 'reason', 'changes', 'correctedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == correctionId
+        && data.sessionId == sessionId
+        && isValidId(data.adminId)
+        && data.adminName is string && data.adminName.size() >= 1 && data.adminName.size() <= 120
+        && data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 500
+        && data.changes is string && data.changes.size() >= 1 && data.changes.size() <= 1000
+        && data.correctedAt is timestamp;
+    }
+
+    function isValidCreatedAccount(data, accountId) {
+      return data.keys().hasAll([
+          'id', 'sessionId', 'shiftDate', 'userId', 'userName',
+          'username', 'normalizedUsername', 'platform', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'sessionId', 'shiftDate', 'userId', 'userName',
+          'username', 'normalizedUsername', 'platform', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == accountId
+        && isValidId(data.sessionId)
+        && isValidDateKey(data.shiftDate)
+        && isValidId(data.userId)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 120
+        && data.normalizedUsername is string && data.normalizedUsername.size() >= 1 && data.normalizedUsername.size() <= 120
+        && data.platform is string && data.platform.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUsernameIndex(data) {
+      return data.keys().hasAll([
+          'username', 'normalizedUsername', 'platform', 'shiftDate',
+          'firstOwnerUid', 'count', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'username', 'normalizedUsername', 'platform', 'shiftDate',
+          'firstOwnerUid', 'count', 'updatedAt'
+        ])
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 120
+        && data.normalizedUsername is string && data.normalizedUsername.size() >= 1 && data.normalizedUsername.size() <= 120
+        && data.platform is string && data.platform.size() <= 80
+        && isValidDateKey(data.shiftDate)
+        && isValidId(data.firstOwnerUid)
+        && data.count is int && data.count >= 1 && data.count <= 100000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPostEntry(data, postId) {
+      return data.keys().hasAll([
+          'id', 'sessionId', 'shiftDate', 'userId', 'userName',
+          'count', 'accountUsername', 'platform', 'link', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'sessionId', 'shiftDate', 'userId', 'userName',
+          'count', 'accountUsername', 'platform', 'link', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == postId
+        && isValidId(data.sessionId)
+        && isValidDateKey(data.shiftDate)
+        && isValidId(data.userId)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120
+        && data.count is int && data.count >= 1 && data.count <= 1000
+        && data.accountUsername is string && data.accountUsername.size() >= 1 && data.accountUsername.size() <= 120
+        && data.platform is string && data.platform.size() <= 80
+        && isValidOptionalUrl(data.link)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data, logId) {
+      return data.keys().hasAll([
+          'id', 'actorId', 'actorName', 'actorRole', 'action',
+          'targetType', 'targetId', 'targetLabel', 'reason', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'actorId', 'actorName', 'actorRole', 'action',
+          'targetType', 'targetId', 'targetLabel', 'reason', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == logId
+        && isValidId(data.actorId)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120
+        && data.actorRole in ['admin', 'va']
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 200
+        && data.targetType in ['user', 'session', 'production', 'system']
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && data.targetLabel is string && data.targetLabel.size() >= 1 && data.targetLabel.size() <= 200
+        && data.reason is string && data.reason.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    // ---------- /users/{userId} (PII restricted to owner or admin) ----------
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && isAdmin();
+
+      // Only admin can create user profiles (or bootstrapped admin creating their own admin profile)
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrappedAdmin() && userId == request.auth.uid && incoming().role == 'admin' && incoming().active == true)
+          || isAdmin()
+        );
+
+      // Tiered updates: admin manages all non-immutable fields; active user can only update lastLoginAt
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'shiftType', 'plannedStart', 'plannedDurationMinutes',
+            'allowedPauseMinutes', 'allowedLunchMinutes', 'hourlyTargetAccounts',
+            'hourlyTargetPosts', 'active', 'updatedAt', 'lastLoginAt'
+          ]))
+          || (
+            isOwner(userId)
+            && existing().active == true
+            && incoming().role == existing().role
+            && incoming().active == existing().active
+            && incoming().diff(existing()).affectedKeys().hasOnly(['lastLoginAt', 'updatedAt'])
+            && incoming().lastLoginAt == request.time
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // ---------- /sessions/{sessionId} ----------
+    match /sessions/{sessionId} {
+      allow get: if isSignedIn() && isValidId(sessionId) && (
+        isAdmin() || (isActiveUser() && existing().userId == request.auth.uid)
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() || (isActiveUser() && resource.data.userId == request.auth.uid)
+      );
+
+      allow create: if isSignedIn()
+        && isValidId(sessionId)
+        && isValidSession(incoming(), sessionId)
+        && isActiveUser()
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'working'
+        && incoming().endAt == null
+        && incoming().activeBreakId == null
+        && incoming().correctionsCount == 0
+        && !('feedback' in incoming())
+        && incoming().startAt == request.time
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Action-based update pattern with terminal state locking
+      allow update: if isSignedIn()
+        && isValidId(sessionId)
+        && isValidSession(incoming(), sessionId)
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Admin correction override
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'startAt', 'endAt', 'status', 'activeBreakId', 'shiftDate',
+            'correctionsCount', 'feedback', 'updatedAt'
+          ]))
+          // VA actions (strictly active, own session, not already ended)
+          || (
+            isActiveUser()
+            && existing().userId == request.auth.uid
+            && existing().status != 'ended'
+            && incoming().startAt == existing().startAt
+            && incoming().shiftDate == existing().shiftDate
+            && incoming().correctionsCount == existing().correctionsCount
+            && (
+              // Start break (pause or lunch)
+              (
+                existing().status == 'working'
+                && incoming().status in ['on_pause', 'on_lunch']
+                && incoming().activeBreakId is string
+                && incoming().endAt == null
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'activeBreakId', 'updatedAt'])
+                && existsAfter(/databases/$(database)/documents/sessions/$(sessionId)/breaks/$(incoming().activeBreakId))
+                && getAfter(/databases/$(database)/documents/sessions/$(sessionId)/breaks/$(incoming().activeBreakId)).data.endAt == null
+                && getAfter(/databases/$(database)/documents/sessions/$(sessionId)/breaks/$(incoming().activeBreakId)).data.userId == request.auth.uid
+              )
+              // Resume from break
+              || (
+                existing().status in ['on_pause', 'on_lunch']
+                && incoming().status == 'working'
+                && incoming().activeBreakId == null
+                && incoming().endAt == null
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'activeBreakId', 'updatedAt'])
+                && (
+                  existing().activeBreakId == null
+                  || getAfter(/databases/$(database)/documents/sessions/$(sessionId)/breaks/$(existing().activeBreakId)).data.endAt == request.time
+                )
+              )
+              // End shift with mandatory feedback
+              || (
+                existing().status == 'working'
+                && incoming().status == 'ended'
+                && incoming().activeBreakId == null
+                && incoming().endAt == request.time
+                && isValidFeedback(incoming().feedback)
+                && incoming().feedback.submittedAt == request.time
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'endAt', 'activeBreakId', 'feedback', 'updatedAt'])
+              )
+            )
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(sessionId) && isAdmin();
+
+      // ---------- /sessions/{sessionId}/breaks/{breakId} ----------
+      match /breaks/{breakId} {
+        allow get: if isSignedIn() && isValidId(sessionId) && isValidId(breakId) && (
+          isAdmin()
+          || (isActiveUser() && exists(sessionDocPath(sessionId)) && get(sessionDocPath(sessionId)).data.userId == request.auth.uid)
+        );
+        allow list: if isSignedIn() && (
+          isAdmin()
+          || (isActiveUser() && resource.data.userId == request.auth.uid)
+        );
+
+        allow create: if isSignedIn()
+          && isValidId(sessionId)
+          && isValidId(breakId)
+          && isValidBreak(incoming(), sessionId, breakId)
+          && isActiveUser()
+          && exists(sessionDocPath(sessionId))
+          && get(sessionDocPath(sessionId)).data.userId == request.auth.uid
+          && get(sessionDocPath(sessionId)).data.status != 'ended'
+          && incoming().userId == request.auth.uid
+          && incoming().startAt == request.time
+          && incoming().endAt == null
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn()
+          && isValidId(sessionId)
+          && isValidId(breakId)
+          && isValidBreak(incoming(), sessionId, breakId)
+          && incoming().id == existing().id
+          && incoming().sessionId == existing().sessionId
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['startAt', 'endAt', 'updatedAt']))
+            || (
+              isActiveUser()
+              && existing().userId == request.auth.uid
+              && existing().endAt == null
+              && incoming().type == existing().type
+              && incoming().startAt == existing().startAt
+              && incoming().allowedMinutes == existing().allowedMinutes
+              && incoming().endAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly(['endAt', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isSignedIn() && isValidId(sessionId) && isValidId(breakId) && isAdmin();
+      }
+
+      // ---------- /sessions/{sessionId}/corrections/{correctionId} ----------
+      match /corrections/{correctionId} {
+        allow get: if isSignedIn() && isValidId(sessionId) && isValidId(correctionId) && (
+          isAdmin()
+          || (isActiveUser() && exists(sessionDocPath(sessionId)) && get(sessionDocPath(sessionId)).data.userId == request.auth.uid)
+        );
+        allow list: if isSignedIn() && (
+          isAdmin()
+          || (isActiveUser() && exists(sessionDocPath(sessionId)) && get(sessionDocPath(sessionId)).data.userId == request.auth.uid)
+        );
+
+        allow create: if isSignedIn()
+          && isValidId(sessionId)
+          && isValidId(correctionId)
+          && isValidCorrection(incoming(), sessionId, correctionId)
+          && isAdmin()
+          && incoming().adminId == request.auth.uid
+          && incoming().correctedAt == request.time;
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(sessionId) && isValidId(correctionId) && isAdmin();
+      }
+    }
+
+    // ---------- /createdAccounts/{accountId} (No passwords allowed) ----------
+    match /createdAccounts/{accountId} {
+      allow get: if isSignedIn() && isValidId(accountId) && (
+        isAdmin() || (isActiveUser() && existing().userId == request.auth.uid)
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() || (isActiveUser() && resource.data.userId == request.auth.uid)
+      );
+
+      allow create: if isSignedIn()
+        && isValidId(accountId)
+        && isValidCreatedAccount(incoming(), accountId)
+        && isActiveUser()
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(sessionDocPath(incoming().sessionId))
+        && get(sessionDocPath(incoming().sessionId)).data.userId == request.auth.uid
+        && get(sessionDocPath(incoming().sessionId)).data.status != 'ended';
+
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(accountId) && isAdmin();
+    }
+
+    // ---------- /usernameIndex/{hashId} (Anonymous duplicate check) ----------
+    match /usernameIndex/{hashId} {
+      allow get: if isSignedIn() && isValidId(hashId) && (isActiveUser() || isAdmin());
+      allow list: if isSignedIn() && isAdmin();
+
+      allow create: if isSignedIn()
+        && isValidId(hashId)
+        && isValidUsernameIndex(incoming())
+        && isActiveUser()
+        && incoming().firstOwnerUid == request.auth.uid
+        && incoming().count == 1
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(hashId)
+        && isValidUsernameIndex(incoming())
+        && isActiveUser()
+        && incoming().normalizedUsername == existing().normalizedUsername
+        && incoming().firstOwnerUid == existing().firstOwnerUid
+        && incoming().count == existing().count + 1
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['count', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(hashId) && isAdmin();
+    }
+
+    // ---------- /postEntries/{postId} ----------
+    match /postEntries/{postId} {
+      allow get: if isSignedIn() && isValidId(postId) && (
+        isAdmin() || (isActiveUser() && existing().userId == request.auth.uid)
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() || (isActiveUser() && resource.data.userId == request.auth.uid)
+      );
+
+      allow create: if isSignedIn()
+        && isValidId(postId)
+        && isValidPostEntry(incoming(), postId)
+        && isActiveUser()
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(sessionDocPath(incoming().sessionId))
+        && get(sessionDocPath(incoming().sessionId)).data.userId == request.auth.uid
+        && get(sessionDocPath(incoming().sessionId)).data.status != 'ended';
+
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(postId) && isAdmin();
+    }
+
+    // ---------- /auditLogs/{logId} (Immutable, admin-only) ----------
+    match /auditLogs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && isAdmin();
+      allow list: if isSignedIn() && isAdmin();
+
+      allow create: if isSignedIn()
+        && isValidId(logId)
+        && isValidAuditLog(incoming(), logId)
+        && isAdmin()
+        && incoming().actorId == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+  }
+}
